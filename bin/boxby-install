@@ -1,0 +1,49 @@
+#!/usr/bin/env bash
+# Add Boxby to the app grid and (with --autostart) to login, for this user.
+#   bin/boxby-install [--autostart]      bin/boxby-install --remove
+here="$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)"
+apps="$HOME/.local/share/applications"; auto="$HOME/.config/autostart"
+icons="$HOME/.local/share/icons/hicolor"
+if [ "$1" = "--remove" ]; then
+    rm -f "$apps/boxby.desktop" "$auto/boxby.desktop" "$icons"/*/apps/boxby.png
+    echo "Removed Boxby's app-grid, login and icon entries."; exit 0
+fi
+for n in 48 64 128 256 512; do
+    install -Dm644 "$here/skins/icon/boxby-$n.png" "$icons/${n}x${n}/apps/boxby.png"
+done
+mkdir -p "$apps"
+cat > "$apps/boxby.desktop" <<DESK
+[Desktop Entry]
+Type=Application
+Name=Boxby
+GenericName=Desktop companion
+Comment=A little block-shaped desktop companion
+Exec=$here/bin/boxby-autostart --show
+Icon=boxby
+Terminal=false
+Categories=Utility;
+StartupNotify=false
+Actions=quit;
+
+[Desktop Action quit]
+Name=Quit Boxby
+Exec=$here/bin/boxby-autostart --quit
+DESK
+echo "Added Boxby to the app grid."
+if [ "$1" = "--autostart" ]; then
+    mkdir -p "$auto"
+    cat > "$auto/boxby.desktop" <<DESK
+[Desktop Entry]
+Type=Application
+Name=Boxby
+Icon=boxby
+Exec=$here/bin/boxby-autostart
+Terminal=false
+X-GNOME-Autostart-enabled=true
+X-GNOME-Autostart-Delay=8
+DESK
+    echo "Boxby will start when you log in."
+fi
+command -v update-desktop-database >/dev/null && update-desktop-database "$apps" 2>/dev/null
+command -v gtk-update-icon-cache >/dev/null && gtk-update-icon-cache -q -t "$icons" 2>/dev/null
+exit 0

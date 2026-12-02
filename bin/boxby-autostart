@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# Login and app-grid launcher (~/.config/autostart/boxby.desktop,
+# ~/.local/share/applications/boxby.desktop): one Boxby only, output
+# to ~/.local/state/boxby/boxby.log (0600, trimmed to the last 2000 lines).
+here="$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)"
+if [ "$1" = "--quit" ]; then  # the app grid's right-click > Quit Boxby
+    pkill -TERM -u "$USER" -f "python -m boxby$"  # clean quit: stops his Kokoro too
+    exit 0
+fi
+# Already running: from the app grid (--show) poke him so he hops and says
+# hello; at login just leave him be.
+if pid=$(pgrep -u "$USER" -of "python -m boxby$"); then
+    [ "$1" = "--show" ] && kill -USR1 "$pid"
+    exit 0
+fi
+log="$HOME/.local/state/boxby/boxby.log"
+mkdir -p "$(dirname "$log")" && chmod 700 "$(dirname "$log")"
+[ -f "$log" ] && tail -n 2000 "$log" > "$log.tmp" && mv "$log.tmp" "$log"
+touch "$log" && chmod 600 "$log"   # after the trim, which makes a new file
+exec "$here/bin/boxby" >> "$log" 2>&1

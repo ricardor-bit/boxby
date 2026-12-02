@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# Launcher: runs Boxby from the project venv regardless of cwd.
+here="$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)"
+cd "$here" && exec env -u PYTHONPATH "$here/.venv/bin/python" -m boxby "$@"

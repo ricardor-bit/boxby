@@ -1,0 +1,69 @@
+#!/usr/bin/env python3
+"""Leave a note in Boxby's inbox. Always exits 0; never blocks an agent.
+
+  boxby-notify claude-stop          Claude Code Stop hook (JSON on stdin)
+  boxby-notify claude-notification  Claude Code Notification hook (stdin)
+  boxby-notify codex -- CMD...      Codex notify: note, then exec CMD with the
+                                   same JSON argument (keeps your existing notify hook)
+  boxby-notify note FROM TEXT...    anything else (other agents, cron jobs)
+
+Only the project folder name and short status text go in a note, never
+prompts, answers or file contents.
+"""
+import json
+import os
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(os.path.realpath(__file__)).parents[1]))
+from boxby import inbox  # noqa: E402  (stdlib only, no Qt)
+
+
+def stdin_json():
+    try:
+        return json.loads(sys.stdin.read() or "{}")
+    except Exception:
+        return {}
+
+
+def main(argv):
+    mode = argv[1] if len(argv) > 1 else ""
+    if mode == "claude-stop":
+        d = stdin_json()
+        if not d.get("stop_hook_active"):  # re-run after another hook blocked
+            inbox.write("Claude", "done", project=inbox.project_name(d.get("cwd", "")))
+    elif mode == "claude-notification":
+        d = stdin_json()
+        inbox.write("Claude", "needs-you", text=d.get("message", ""),
+                    project=inbox.project_name(d.get("cwd", "")))
+    elif mode == "codex":
+        rest = argv[2:]
+        if rest[:1] == ["--"]:
+            rest = rest[1:]
+        payload = rest[-1] if rest and rest[-1].lstrip().startswith("{") else ""
+        cmd = rest[:-1] if payload else rest
+        try:
+            d = json.loads(payload) if payload else {}
+            if d.get("type", "agent-turn-complete") == "agent-turn-complete":
+                inbox.write("Codex", "done",
+                            project=inbox.project_name(d.get("cwd") or os.getcwd()))
+        except Exception:
+            pass
+        if cmd:  # hand over to the original notify program, unchanged
+            full = cmd + ([payload] if payload else [])
+            if os.name == "nt":  # no real exec on Windows: run it and pass its code on
+                import subprocess
+                sys.exit(subprocess.call(full))
+            os.execvp(cmd[0], full)
+    elif mode == "note" and len(argv) >= 4:
+        inbox.write(argv[2], "note", text=" ".join(argv[3:]))
+    else:
+        print(__doc__, file=sys.stderr)
+
+
+if __name__ == "__main__":
+    try:
+        main(sys.argv)
+    except Exception:
+        pass
+    sys.exit(0)
