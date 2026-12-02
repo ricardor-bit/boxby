@@ -102,6 +102,7 @@ sample_seconds = 30
 sweat_cpu = 75            # percent
 sweat_ram = 90
 crypto = false             # read-only prices from CoinGecko's public API
+crypto_every_min = 0       # with crypto on: also say the prices every N minutes (0 = hover only)
 coins = ["bitcoin", "ethereum"]
 currency = "usd"           # usd, gbp, eur or any CoinGecko vs_currency
 

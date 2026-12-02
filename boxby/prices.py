@@ -2,7 +2,8 @@
 
 No account, no key, no wallet: the request carries only coin ids and the
 currency. Cached for 15 minutes and fetched only when something asks for
-it (a hover glance or the briefing), never on a timer.
+it (a hover glance, the briefing, or glance's `crypto_every_min` alert,
+which is off unless set).
 """
 import json
 import threading

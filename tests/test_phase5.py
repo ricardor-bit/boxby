@@ -226,6 +226,28 @@ class Glance(unittest.TestCase):
         self.assertIn("RAM 21/63 GB", api.said[0][0])
         self.assertIn("VRAM 1.7/16 GB", api.said[0][0])
 
+    def test_price_alert_every_n_minutes(self):
+        api, now = FakeApi(), [1000.0]
+        pl = glance.Plugin(api, {"crypto": True, "crypto_every_min": 20, "sweat": False},
+                           clock=lambda: now[0])
+        self.assertEqual(pl.tick_seconds, 60)  # a timer only because alerts are on
+        data = {"bitcoin": (97000.0, 1.2)}
+        with mock.patch.object(glance.prices, "fetch", return_value=data):
+            pl.on_tick(None)          # straight after start: nothing yet
+            now[0] += 19 * 60
+            pl.on_tick(None)
+            self.assertEqual(api.said, [])
+            now[0] += 60              # 20 minutes in
+            pl.on_tick(None)
+            pl.on_tick(None)          # once per interval
+        self.assertEqual(len(api.said), 1)
+        self.assertEqual(api.said[0][0], "BTC $97,000 (+1.2%)")
+        self.assertTrue(api.said[0][1]["unprompted"])
+
+    def test_no_price_alert_unless_asked(self):
+        self.assertEqual(glance.Plugin(FakeApi(), {"crypto": True}).alert_s, 0)
+        self.assertIsNone(glance.Plugin(FakeApi(), {"sweat": False}).tick_seconds)
+
 
 class Prices(unittest.TestCase):
     def test_fetch_sends_only_ids_and_caches(self):

@@ -5,6 +5,9 @@ Hover  rest the cursor on Boxby for about a second: CPU, RAM, GPU, VRAM and
        nvidia-smi, so Boxby's own process never opens the GPU.
 Sweat  every `sample_seconds` Boxby reads /proc/stat and /proc/meminfo (two
        small files, no GPU) and sweats while CPU or RAM is high.
+Prices with `crypto` on and `crypto_every_min = N`, he also says the prices
+       on his own every N minutes (unprompted: quiet hours, focus and
+       silent mode hold it). 0 = only on hover.
 """
 import logging
 import subprocess
@@ -61,14 +64,23 @@ if sys.platform == "win32":  # same shapes, from GetSystemTimes / GlobalMemorySt
 class Plugin(BasePlugin):
     name = "glance"
 
-    def __init__(self, api, cfg):
+    def __init__(self, api, cfg, clock=time.time):
         super().__init__(api, cfg)
-        self.tick_seconds = float(cfg.get("sample_seconds", 30)) if cfg.get(
-            "sweat", True) else None
+        self.sweating = bool(cfg.get("sweat", True))
+        every = float(cfg.get("crypto_every_min", 0) or 0) if cfg.get("crypto") else 0
+        self.alert_s = every * 60
+        self.tick_seconds = (float(cfg.get("sample_seconds", 30)) if self.sweating
+                             else 60.0 if self.alert_s else None)
+        self.clock = clock
+        self.alerted_at = clock()  # first alert one interval after start
         self.last = self._stat()
         self.cpu = 0.0
         self.shown_at = 0.0
         self.busy = False
+
+    def _coins(self):
+        return self.cfg.get("coins", ["bitcoin", "ethereum"]) if self.cfg.get(
+            "crypto", False) else []
 
     @staticmethod
     def _stat():
@@ -78,6 +90,25 @@ class Plugin(BasePlugin):
             return (0, 0)
 
     def on_tick(self, now):
+        if self.alert_s and self.clock() - self.alerted_at >= self.alert_s:
+            free = getattr(self.api, "free", None)
+            if free is None or free():  # not mid-bubble, asleep or busy
+                self.alerted_at = self.clock()
+                self._price_alert()
+        if self.sweating:
+            self._sample()
+
+    def _price_alert(self):
+        coins, currency = tuple(self._coins()), self.cfg.get("currency", "usd")
+
+        def done(text, error):
+            if error:
+                log.info("price alert skipped (%s)", type(error).__name__)
+                return
+            self.api.say(text, unprompted=True)
+        self.api.run_bg(lambda: prices.line(prices.fetch(coins, currency), currency), done)
+
+    def _sample(self):
         cur = self._stat()
         self.cpu, self.last = cpu_pct(self.last, cur), cur
         try:
@@ -93,12 +124,11 @@ class Plugin(BasePlugin):
             return
         self.busy = True
         last = self.last
-        coins = self.cfg.get("coins", ["bitcoin", "ethereum"]) if self.cfg.get(
-            "crypto", False) else []
+        coins = self._coins()
         currency = self.cfg.get("currency", "usd")
 
         def collect():
-            if last[1] == 0 or self.tick_seconds is None:
+            if last[1] == 0 or not self.sweating:
                 a = self._stat()
                 time.sleep(0.25)  # off the UI thread; only when sampling is off
                 cpu = cpu_pct(a, self._stat())
