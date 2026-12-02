@@ -27,10 +27,13 @@ skin = "drawn"          # "drawn", "blender" (rendered frames) or a skin folder
 chattiness = "normal"   # silent | normal | chatty
 sleep_after_min = 10    # doze after this long with no interaction (0 = never)
 bubble_seconds = 6      # minimum time a bubble stays up
+home = "centre"         # where he stands at first and on "Back home": centre | left | right
 
 [plugins.encourage]
 enabled = true
 greet_on_start = true
+faith = false           # mix in Christian encouragement ("Jesus loves you...")
+every_min = 0           # also say a line on his own every N minutes (0 = off)
 
 # Google (read-only). Run `boxby --google-login` first, then set enabled = true.
 [plugins.gcal]

@@ -98,8 +98,46 @@ class FakeApi:
     def jump(self):
         self.jumps += 1
 
+    def heart(self):
+        self.hearts = getattr(self, "hearts", 0) + 1
+
 
 class Plugins(unittest.TestCase):
+    def test_faith_lines_mix_in_only_when_on(self):
+        import random
+        from boxby import lines
+        rng = random.Random(1)
+        faith = {t for v in lines.FAITH.values() for t in v}
+        off = {lines.pick(rng=rng) for _ in range(200)}
+        on = {lines.pick(rng=rng, faith=True) for _ in range(200)}
+        self.assertFalse(off & faith)
+        self.assertTrue(on & faith)
+        self.assertTrue(on - faith)  # the everyday lines still turn up
+
+    def test_encourage_line_pops_a_heart_and_can_repeat(self):
+        api = FakeApi()
+        (pl,) = load_enabled({"plugins": {"encourage": {
+            "enabled": True, "faith": True, "every_min": 45}}}, api)
+        self.assertEqual(pl.tick_seconds, 45 * 60)
+        pl.on_tick(None)
+        self.assertEqual(api.hearts, 1)
+        self.assertTrue(api.said[0][1]["unprompted"])
+        (quiet,) = load_enabled({"plugins": {"encourage": {"enabled": True}}}, FakeApi())
+        self.assertIsNone(quiet.tick_seconds)  # no timer unless asked
+
+    def test_home_offset(self):
+        from boxby.surface import home_offset
+        self.assertEqual(home_offset("centre", 1920, 100), 960)
+        self.assertEqual(home_offset("right", 1920, 100), 1920 - 56)
+        self.assertEqual(home_offset("left", 1920, 100), 56)
+
+    def test_heart_pops_swells_and_bursts(self):
+        from boxby.heart import BURST, size_at
+        self.assertEqual(size_at(0), 0)
+        self.assertAlmostEqual(size_at(0.5), 1.0)
+        self.assertGreater(size_at(BURST - 0.01), 1.3)
+        self.assertEqual(size_at(BURST + 0.01), 0)  # gone: only the flecks
+
     def test_disabled_plugins_are_not_loaded(self):
         api = FakeApi()
         cfg = {"plugins": {"encourage": {"enabled": False}}}

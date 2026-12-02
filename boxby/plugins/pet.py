@@ -61,6 +61,7 @@ class Plugin(BasePlugin):
         self.st["hunger"] = max(0.0, self.st["hunger"] - 60)
         self.api.save_state()
         self.api.jump()
+        getattr(self.api, "heart", lambda: None)()
         self.api.say("I'm full, but thank you." if full else "Yum! Thank you.",
                      mood="happy")
 
@@ -69,6 +70,7 @@ class Plugin(BasePlugin):
         self.st["boredom"] = 0.0
         self.api.save_state()
         self.api.jump()
+        getattr(self.api, "heart", lambda: None)()
         self.api.later(0.6, self.api.jump)
         self.api.later(1.3, lambda: self.api.stroll(self.rng.choice((-90, 90))))
         self.api.say("Wheee! Again sometime?", mood="happy")

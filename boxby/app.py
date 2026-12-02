@@ -45,6 +45,10 @@ class Api:
     def jump(self):
         self._app.surface.jump()
 
+    def heart(self):
+        """A little heart pops out over his head and bursts."""
+        self._app.surface.pop_heart()
+
     def activity(self, mood: str | None):
         """Show a temporary state over the chosen mood ("alert" while
         listening, "thinking" while working); None returns to the mood."""

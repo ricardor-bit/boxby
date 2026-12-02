@@ -81,6 +81,16 @@ def top_row(screens, bottom):
         for b in lows)), key=lambda s: s[1].left())
 
 
+def home_offset(home: str, screen_w: float, w: float) -> float:
+    """Where he stands when he has no saved spot (or is sent home), in px
+    from the screen's left: "right" is the corner by the clock."""
+    if home == "right":
+        return screen_w - w / 2 - 6
+    if home == "left":
+        return w / 2 + 6
+    return screen_w / 2
+
+
 def swing_target(cx: float, left: float, right: float, w: float) -> float:
     """Where a swing across one screen lands: near the far end of the dock
     from where he stands (the left end if he's right of the middle)."""
@@ -128,6 +138,9 @@ class Surface(QWidget):
         self.climb_phase = None  # 0..1 while hanging on the rope
         self.rope = None
         self.line = None         # second rope, for the swing across one screen
+        self.heart = None        # the little popping heart, made on first use
+        self.scale = scale
+        self.home = str(cfg.get("home", "centre")).lower()  # centre | left | right
         self._seq,self._seq_anim, self._seq_done = [], None, None
 
         self._jump = QVariantAnimation(self, startValue=0.0, endValue=1.0, duration=520)
@@ -181,7 +194,7 @@ class Surface(QWidget):
             self.level, row = "bottom", self._rows["bottom"]
             prim = QGuiApplication.primaryScreen().geometry()
             geo = next((g for _, g, _ in row if g == prim), row[len(row) // 2][1])
-            offset = geo.width() / 2
+            offset = home_offset(self.home, geo.width(), self.width())
         self._move_center(geo.left() + offset)
 
     def _move_center(self, cx: float):
@@ -509,6 +522,18 @@ class Surface(QWidget):
                 (int(down / ABSEIL_SPEED * 1000), QEasingCurve.InOutSine, slide),
                 (0, None, touch_down), (420, QEasingCurve.InQuad, reel_in)]
 
+    def pop_heart(self):
+        """A little heart pops out over the left of his head, floats up and
+        bursts like a balloon."""
+        if not self.isVisible():
+            return
+        if self.heart is None:
+            from .heart import Heart
+            self.heart = Heart(self.scale)
+        r = self.boxby_rect()
+        lift = self.jump_h * r.height() * 0.155
+        self.heart.pop(int(r.left() + r.width() * 0.2), int(r.top() + r.height() * 0.1 - lift))
+
     def _ensure_line(self):
         if getattr(self, "line", None) is None:
             self.line = Rope()
@@ -781,7 +806,8 @@ class Surface(QWidget):
                 m.addAction("Climb down", lambda: self.climb(False))
         elif not self.climbing:
             m.addAction("Swing across the screen", lambda: self.swing_across())
-        m.addAction("Back to centre", lambda: None if self.climbing else (
+        m.addAction("Back home" if self.home in ("left", "right") else "Back to centre",
+                    lambda: None if self.climbing else (
             self.dock(), self.moved.emit(*self._where())))
         m.addAction("Quit Boxby", QGuiApplication.quit)
         m.exec(e.globalPos())
