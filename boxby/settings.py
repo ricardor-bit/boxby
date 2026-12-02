@@ -33,6 +33,33 @@ def _note(text="", style=NOTE) -> QLabel:
     return lab
 
 
+def _light(dialog) -> None:
+    """Draw the dialog light whatever the desktop theme. Under Windows dark
+    mode the native style paints combo boxes and unticked radio buttons
+    white-on-white on our light background; Fusion with a light palette
+    draws every control from the palette instead."""
+    from PySide6.QtGui import QColor, QPalette
+    from PySide6.QtWidgets import QStyleFactory, QWidget
+    style = QStyleFactory.create("Fusion")
+    if style is None:
+        return
+    dialog._fusion = style  # setStyle doesn't take ownership: keep it alive
+    pal = QPalette()
+    for role, colour in ((QPalette.Window, "#fffaf6"), (QPalette.WindowText, "#1d1b20"),
+                         (QPalette.Base, "#ffffff"), (QPalette.AlternateBase, "#fbe9dc"),
+                         (QPalette.Text, "#1d1b20"), (QPalette.Button, "#fffaf6"),
+                         (QPalette.ButtonText, "#1d1b20"), (QPalette.Highlight, "#e8590c"),
+                         (QPalette.HighlightedText, "#ffffff"), (QPalette.ToolTipBase, "#fffaf6"),
+                         (QPalette.ToolTipText, "#1d1b20"), (QPalette.PlaceholderText, "#7a6a60")):
+        pal.setColor(role, QColor(colour))
+    pal.setColor(QPalette.Disabled, QPalette.Text, QColor("#b9a597"))
+    pal.setColor(QPalette.Disabled, QPalette.WindowText, QColor("#b9a597"))
+    pal.setColor(QPalette.Disabled, QPalette.ButtonText, QColor("#b9a597"))
+    for w in [dialog, *dialog.findChildren(QWidget)]:  # style isn't inherited
+        w.setStyle(style)
+        w.setPalette(pal)
+
+
 class AskSettings(QDialog):
     saved = Signal(dict)     # {"backend": "local"|"cloud", "model": str, "cloud": str}
     refresh = Signal()
@@ -111,6 +138,7 @@ class AskSettings(QDialog):
         lay.addWidget(privacy)
         lay.addLayout(brow)
         self.finished.connect(lambda *_: self.closed.emit())
+        _light(self)
 
     # ----- fed by the ask plugin --------------------------------------------
     def load(self, prefs: dict):
