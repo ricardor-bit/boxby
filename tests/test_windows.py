@@ -5,6 +5,7 @@ import ctypes
 import json
 import os
 import socket
+import subprocess
 import sys
 import tempfile
 import threading
@@ -168,34 +169,39 @@ class SingleInstance(unittest.TestCase):
 
 class Install(unittest.TestCase):
     def test_shortcuts(self):
-        sc = install.windows_shortcuts(True, appdata=r"C:\Users\a\AppData\Roaming")
+        sc = install.windows_shortcuts(appdata=r"C:\Users\a\AppData\Roaming")
         names = [Path(s["lnk"]).name for s in sc]
-        self.assertEqual(names, ["Boxby.lnk", "Quit Boxby.lnk", "Boxby.lnk"])
-        self.assertIn("Startup", str(sc[2]["lnk"]))
-        self.assertEqual([s["args"] for s in sc], ["-m boxby --show", "-m boxby --quit", "-m boxby"])
+        self.assertEqual(names, ["Boxby.lnk", "Quit Boxby.lnk"])
+        self.assertTrue(all("Startup" not in str(s["lnk"]) for s in sc))
+        self.assertEqual([s["args"] for s in sc], ["-m boxby --show", "-m boxby --quit"])
         self.assertTrue(sc[0]["icon"].endswith("boxby.ico"))
-        self.assertEqual(len(install.windows_shortcuts(False, appdata="X")), 2)
 
-    def test_paths_go_by_environment_not_script_text(self):
-        s = install.windows_shortcuts(False, appdata=r"C:\it's \"odd\"")[0]
-        env = install.shortcut_env(s)
-        self.assertEqual(env["BX_LNK"], str(s["lnk"]))
-        self.assertNotIn("odd", install.PS)
-
-    def test_windows_install_runs_powershell(self):
-        calls = []
-
-        def fake(args, **kw):
-            calls.append((args, kw["env"]["BX_LNK"]))
-            return mock.Mock(returncode=0)
+    def test_install_starts_no_program_and_skips_startup(self):
+        made = []
         with tempfile.TemporaryDirectory() as d, \
-                mock.patch.dict(os.environ, {"APPDATA": d}), \
-                mock.patch.object(desktop, "run_quiet", fake), \
+                mock.patch.object(subprocess, "Popen", side_effect=AssertionError("spawned")), \
                 mock.patch("builtins.print"):
-            self.assertEqual(install.run(autostart=True, windows=True), 0)
-            self.assertEqual(len(calls), 3)
-            self.assertEqual(calls[0][0][0], "powershell")
-            self.assertEqual(install.run(remove=True, windows=True), 0)
+            self.assertEqual(install.run(autostart=True, windows=True, make=made.append,
+                                         appdata=d), 0)
+            self.assertEqual([Path(s["lnk"]).name for s in made], ["Boxby.lnk", "Quit Boxby.lnk"])
+            self.assertFalse((Path(d) / install.OLD_STARTUP).parent.exists())
+
+    def test_uninstall_also_removes_old_startup_shortcut(self):
+        with tempfile.TemporaryDirectory() as d, mock.patch("builtins.print"):
+            old = Path(d) / install.OLD_STARTUP
+            old.parent.mkdir(parents=True)
+            old.write_bytes(b"x")
+            self.assertEqual(install.run(remove=True, windows=True, appdata=d), 0)
+            self.assertFalse(old.exists())
+
+    @unittest.skipUnless(sys.platform == "win32", "needs the Windows shell")
+    def test_real_shortcut_is_written(self):
+        with tempfile.TemporaryDirectory() as d, mock.patch("builtins.print"):
+            self.assertEqual(install.run(windows=True, appdata=d), 0)
+            lnk = Path(d) / "Microsoft/Windows/Start Menu/Programs/Boxby/Boxby.lnk"
+            data = lnk.read_bytes()
+            self.assertEqual(data[:4], b"\x4c\x00\x00\x00")  # shell link header
+            self.assertIn("-m boxby --show".encode("utf-16-le"), data)
 
     def test_icon_is_a_multi_size_ico(self):
         data = install.ICON.read_bytes()

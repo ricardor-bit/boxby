@@ -68,10 +68,10 @@ git clone https://github.com/<you>/boxby.git $HOME\boxby
 cd $HOME\boxby
 py -m venv .venv
 .venv\Scripts\pip install -r requirements.txt
-.venv\Scripts\python -m boxby --install --autostart
+.venv\Scripts\python -m boxby --install
 ```
 
-This adds **Boxby** and **Quit Boxby** to the Start menu, and with `--autostart` also to Startup. Start him from the Start menu. To pin him to the taskbar, right-click Boxby in Start and choose **Pin to taskbar** (Windows doesn't let programs do that themselves). `python -m boxby --uninstall` removes the shortcuts.
+This adds **Boxby** and **Quit Boxby** to the Start menu. The shortcuts are written directly through the Windows shell; no PowerShell or other helper is started, and nothing is put in Startup. To start him at login, press Win+R, type `shell:startup` and copy the Boxby shortcut there. Start him from the Start menu. To pin him to the taskbar, right-click Boxby in Start and choose **Pin to taskbar** (Windows doesn't let programs do that themselves). `python -m boxby --uninstall` removes the shortcuts.
 
 On Windows:
 
