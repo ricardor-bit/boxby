@@ -81,6 +81,13 @@ def top_row(screens, bottom):
         for b in lows)), key=lambda s: s[1].left())
 
 
+def swing_target(cx: float, left: float, right: float, w: float) -> float:
+    """Where a swing across one screen lands: near the far end of the dock
+    from where he stands (the left end if he's right of the middle)."""
+    margin = w * 1.5
+    return left + margin if cx > (left + right) / 2 else right - margin
+
+
 def place(center_x: float, row, w: int, h: int):
     """Clamp Boxby's centre to the walkable row; return (name, x, y)."""
     left = row[0][1].left() + w / 2
@@ -120,7 +127,8 @@ class Surface(QWidget):
         self.blinking = False
         self.climb_phase = None  # 0..1 while hanging on the rope
         self.rope = None
-        self._seq, self._seq_anim, self._seq_done = [], None, None
+        self.line = None         # second rope, for the swing across one screen
+        self._seq,self._seq_anim, self._seq_done = [], None, None
 
         self._jump = QVariantAnimation(self, startValue=0.0, endValue=1.0, duration=520)
         self._jump.valueChanged.connect(self._on_jump)
@@ -292,7 +300,7 @@ class Surface(QWidget):
             return False
         top = self.top_screen()
         if top is None:
-            return False
+            return self.swing_across(on_done) if up else False
         if self._walk.state() == QVariantAnimation.Running:
             self._walk.stop()  # mid-stroll: stop where he is, then go
             self.step, self.jump_h, self._walk_cb = None, 0.0, None
@@ -413,6 +421,99 @@ class Surface(QWidget):
                 (int(drop / ABSEIL_SPEED * 1000), QEasingCurve.InOutSine, lower),
                 (0, None, touch_down), (420, QEasingCurve.InQuad, reel_in)]
 
+    # ----- one screen, nothing above: up to the top edge and down the far side --
+    def swing_across(self, on_done=None) -> bool:
+        """Grapple diagonally up to the top of the screen he stands on, hang
+        there a moment, then shoot a line down to the far side of the dock and
+        slide down it. For a single screen (or one with nothing above it)."""
+        if self.climbing or self._dragging:
+            return False
+        if self._walk.state() == QVariantAnimation.Running:
+            self._walk.stop()
+            self.step, self.jump_h, self._walk_cb = None, 0.0, None
+        cx = self.x() + self.width() / 2
+        _, _, work = next((s for s in self._row if s[1].left() <= cx <= s[1].right() + 1),
+                          self._row[0])
+        self._run(self._swing(work, swing_target(cx, work.left(), work.right(), self.width())),
+                  on_done)
+        return True
+
+    def _swing(self, work, far_cx):
+        x0, y0 = self.x(), self.y()
+        w = self.width()
+        off = self._hand() - QPointF(x0, y0)  # rope hand within the window
+        cx = x0 + w / 2
+        self.facing = 1 if far_cx > cx else -1
+        hook = QPointF((cx + far_cx) / 2, work.top() + 2)  # bites the top edge
+        hang_x, hang_y = hook.x() - off.x(), hook.y() + 6 - off.y()
+        end_x, floor = far_cx - w / 2, self._stand_y(work)
+        anchor = QPointF(end_x + off.x() + self.facing * w * 0.6, work.bottom() - 1)
+        rope, line = self._ensure_rope(), self._ensure_line()
+        up = math.hypot(hang_x - x0, hang_y - y0)
+        down = math.hypot(end_x - hang_x, floor - hang_y)
+
+        def phase(dist):
+            return round((dist / CLIMB_CYCLE_PX) % 1.0 * 4) / 4 % 1.0
+
+        def aim(_t):  # arm up, eyes on the top corner
+            self._frame(climb=0.0)
+
+        def shoot(t):  # the line whips up diagonally and the hook bites
+            hand = self._hand()
+            rope.span(hand + (hook - hand) * t, hand, sway=math.sin(t * 9) * (1 - t))
+            self.raise_()
+
+        def bite(t):
+            rope.span(hook, self._hand(), sway=math.sin(t * 14) * 0.5 * (1 - t))
+
+        def pull(t):  # hauled up along the diagonal
+            self.move(int(x0 + (hang_x - x0) * t), int(y0 + (hang_y - y0) * t))
+            self._frame(climb=phase(up * t))
+            rope.span(hook, self._hand(self.climb_phase))
+            self.raise_()
+
+        def hang(t):  # dangles under the hook, legs kicking
+            self._frame(climb=phase(t * CLIMB_CYCLE_PX * 2))
+            rope.span(hook, self._hand(self.climb_phase), sway=math.sin(t * 8) * 0.4 * (1 - t))
+
+        def shoot_down(t):  # a second line out to the far end of the dock
+            hand = self._hand(self.climb_phase)
+            line.span(hand + (anchor - hand) * t, hand, sway=math.sin(t * 9) * (1 - t))
+            rope.span(hook, hand)
+            line.raise_()
+            self.raise_()
+
+        def slide(t):  # lets go up top and slides down the new line
+            if rope.isVisible():
+                rope.hide()
+            self.move(int(hang_x + (end_x - hang_x) * t), int(hang_y + (floor - hang_y) * t))
+            self._frame(climb=phase(down * t))
+            line.span(anchor, self._hand(self.climb_phase))
+            self.raise_()
+
+        def touch_down(_t):
+            self.climb_phase = None
+            self._move_center(far_cx)
+            self.update()
+            self.jump()
+
+        def reel_in(t):  # flick the far hook free; it comes back to his hand
+            hand = self._hand()
+            line.span(anchor + (hand - anchor) * t, hand, sway=math.sin(t * 10) * (1 - t),
+                      hook_on=t < 0.95)
+
+        return [(420, None, aim), (380, QEasingCurve.OutCubic, shoot),
+                (240, None, bite),
+                (int(up / CLIMB_SPEED * 1000), QEasingCurve.InOutSine, pull),
+                (900, None, hang), (380, QEasingCurve.OutCubic, shoot_down),
+                (int(down / ABSEIL_SPEED * 1000), QEasingCurve.InOutSine, slide),
+                (0, None, touch_down), (420, QEasingCurve.InQuad, reel_in)]
+
+    def _ensure_line(self):
+        if getattr(self, "line", None) is None:
+            self.line = Rope()
+        return self.line
+
     def _ensure_rope(self):
         if self.rope is None:
             self.rope = Rope()
@@ -432,8 +533,9 @@ class Surface(QWidget):
     def _seq_next(self):
         if not self._seq:
             self._seq_anim, self.climb_phase, self.step = None, None, None
-            if self.rope:
-                self.rope.hide()
+            for r in (self.rope, getattr(self, "line", None)):
+                if r:
+                    r.hide()
             self.update()
             self.moved.emit(*self._where())
             cb, self._seq_done = self._seq_done, None
@@ -677,6 +779,8 @@ class Surface(QWidget):
                 m.addAction("Grapple up to the top screen", lambda: self.climb(True))
             else:
                 m.addAction("Climb down", lambda: self.climb(False))
+        elif not self.climbing:
+            m.addAction("Swing across the screen", lambda: self.swing_across())
         m.addAction("Back to centre", lambda: None if self.climbing else (
             self.dock(), self.moved.emit(*self._where())))
         m.addAction("Quit Boxby", QGuiApplication.quit)

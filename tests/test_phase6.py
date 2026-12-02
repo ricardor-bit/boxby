@@ -283,6 +283,38 @@ class Grapple(unittest.TestCase):
         s.dock("DP-4", 500)  # a saved spot up top puts him back up there
         self.assertEqual(s.level, "top")
 
+    def test_swing_target_is_the_far_end(self):
+        from boxby.surface import swing_target
+        self.assertEqual(swing_target(1700, 0, 1920, 100), 150)    # right half: to the left
+        self.assertEqual(swing_target(200, 0, 1920, 100), 1770)    # left half: to the right
+
+    def test_one_screen_swings_up_and_across(self):
+        from PySide6.QtCore import QRect
+        from PySide6.QtTest import QTest
+        from boxby import surface
+        s = surface.Surface({"skin": "blender"})
+        s._rows = {"bottom": [("eDP-1", QRect(0, 0, 1920, 1080), QRect(0, 0, 1920, 1032))],
+                   "top": []}
+        s.dock("eDP-1", 1600)
+        floor, start = s.y(), s.x() + s.width() / 2
+        top_seen = []
+        with mock.patch.object(surface, "CLIMB_SPEED", 8000), \
+                mock.patch.object(surface, "ABSEIL_SPEED", 8000):
+            self.assertTrue(s.climb(True))  # nothing above: the swing instead
+            for _ in range(150):
+                if not s.climbing:
+                    break
+                top_seen.append(s.y())
+                QTest.qWait(40)
+        self.assertLess(min(top_seen), 100)  # reached the top of the screen
+        self.assertEqual(s.level, "bottom")
+        self.assertEqual(s.y(), floor)
+        end = s.x() + s.width() / 2
+        self.assertGreater(start, 960)  # started on the right...
+        self.assertLess(end, 960)       # ...and ended on the far (left) side
+        self.assertFalse(s.rope.isVisible())
+        self.assertFalse(s.line.isVisible())
+
 
 class SheetSkin(unittest.TestCase):
     @classmethod
