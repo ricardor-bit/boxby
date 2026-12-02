@@ -114,7 +114,8 @@ enabled = false
 [plugins.pet]
 enabled = false
 liveliness = 1.0          # 0 = sits still, 2 = busy little thing
-nap_after_min = 10        # asleep after this long with no keyboard or mouse
+nap_after_min = 10        # asleep after this long with no keyboard or mouse (0 = never)
+# Both can also be changed from the right-click menu: Pet settings...
 
 # Hop to the bottom screen you're working on.
 [plugins.follow]

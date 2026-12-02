@@ -39,13 +39,40 @@ class Plugin(BasePlugin):
         self.st.setdefault("boredom", 20.0)
         self.st.setdefault("updated", clock())
         self.napping = False
-        lively = float(cfg.get("liveliness", 1.0))  # 0 = still, 2 = busy
-        self.odds = {k: v * lively for k, v in ODDS.items()}
-        if not cfg.get("climb", True):
-            self.odds.pop("climb")
-        self.down_odds = ODDS_UP_TOP * lively
+        self.dialog = None
+        self._apply()
         api.add_menu("Feed Boxby", self.feed)
         api.add_menu("Play with Boxby", self.play)
+        api.add_menu("Pet settings...", self.open_settings)
+
+    # ----- settings (Pet settings... in the menu; saved over config.toml) -----
+    def prefs(self) -> dict:
+        saved = self.st.get("prefs", {})
+        return {"liveliness": float(saved.get("liveliness",
+                                              self.cfg.get("liveliness", 1.0))),
+                "nap_after_min": float(saved.get("nap_after_min",
+                                                 self.cfg.get("nap_after_min", 10)))}
+
+    def _apply(self):
+        lively = max(0.0, self.prefs()["liveliness"])  # 0 = still, 2 = busy
+        self.odds = {k: v * lively for k, v in ODDS.items()}
+        if not self.cfg.get("climb", True):
+            self.odds.pop("climb")
+        self.down_odds = ODDS_UP_TOP * lively
+
+    def save_prefs(self, p: dict):
+        self.st["prefs"] = {"liveliness": max(0.0, min(3.0, float(p["liveliness"]))),
+                            "nap_after_min": max(0, int(p["nap_after_min"]))}
+        self.api.save_state()
+        self._apply()
+
+    def open_settings(self):
+        if self.dialog is None:
+            from ..pet_settings import PetSettings
+            self.dialog = PetSettings()
+            self.dialog.saved.connect(self.save_prefs)
+        self.dialog.load(self.prefs())
+        self.dialog.open_near(self.api.anchor())
 
     # ----- needs --------------------------------------------------------------
     def _decay(self):
@@ -79,8 +106,8 @@ class Plugin(BasePlugin):
     def on_tick(self, now):
         self._decay()
         away = self.idle()
-        away_after = float(self.cfg.get("nap_after_min", 10)) * 60
-        if away is not None and away >= away_after:
+        away_after = self.prefs()["nap_after_min"] * 60
+        if away is not None and away_after > 0 and away >= away_after:
             if not self.napping:
                 self.napping = True
                 self.api.doze(True)

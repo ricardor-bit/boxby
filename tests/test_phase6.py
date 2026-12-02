@@ -103,6 +103,32 @@ class Pet(unittest.TestCase):
     def test_owns_sleep(self):
         self.assertTrue(pet.Plugin.owns_sleep)
 
+    def test_settings_apply_at_once_and_beat_config(self):
+        pl = self.make()
+        self.assertEqual(pl.prefs(), {"liveliness": 1.0, "nap_after_min": 10})
+        pl.save_prefs({"liveliness": 2.0, "nap_after_min": 30})
+        self.assertAlmostEqual(pl.odds["stroll"], pet.ODDS["stroll"] * 2)
+        self.assertEqual(self.api._state["pet"]["prefs"],
+                         {"liveliness": 2.0, "nap_after_min": 30})
+        self.idle[0] = 20 * 60  # 20 min away: awake, since naps are now at 30
+        pl.on_tick(None)
+        self.assertNotIn("doze", self.names())
+        self.idle[0] = 31 * 60
+        pl.on_tick(None)
+        self.assertIn("doze", self.names())
+
+    def test_nap_never(self):
+        pl = self.make(idle=10 * 3600)
+        pl.save_prefs({"liveliness": 1.0, "nap_after_min": 0})
+        pl.on_tick(None)
+        self.assertNotIn("doze", self.names())
+
+    def test_pet_settings_words(self):
+        from boxby.pet_settings import describe
+        self.assertEqual(describe(0), "Sits still.")
+        self.assertIn("about every 68 seconds", describe(1.0))
+        self.assertIn("about every 34 seconds", describe(2.0))
+
     def test_mostly_does_nothing(self):
         pl = self.make(r=0.99)
         pl.on_tick(None)
