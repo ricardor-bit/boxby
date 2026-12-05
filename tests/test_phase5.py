@@ -12,46 +12,46 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from boxby import prices, schedule  # noqa: E402
 from boxby.plugins import clipboard, focus, glance, routine  # noqa: E402
 
-ROTA = schedule.Rota(date(2026, 12, 4))  # 4 on from Fri 4 Dec, 08:00-20:00
+ROTA = schedule.Rota(date(2099, 1, 2))  # 4 on from Fri 2 Jan (dummy date), 08:00-20:00
 NIGHT = (time(23), time(7))
 
 
 class Rota(unittest.TestCase):
     def test_four_on_four_off_pattern(self):
-        self.assertFalse(ROTA.is_on(date(2026, 12, 1)))   # off day 2
-        self.assertTrue(ROTA.is_on(date(2026, 12, 4)))
-        self.assertTrue(ROTA.is_on(date(2026, 12, 7)))
-        self.assertFalse(ROTA.is_on(date(2026, 12, 8)))
-        self.assertTrue(ROTA.is_on(date(2026, 12, 12)))   # next block
-        self.assertTrue(ROTA.is_on(date(2026, 11, 26)))   # works backwards too
+        self.assertFalse(ROTA.is_on(date(2098, 12, 30)))   # off day 2
+        self.assertTrue(ROTA.is_on(date(2099, 1, 2)))
+        self.assertTrue(ROTA.is_on(date(2099, 1, 5)))
+        self.assertFalse(ROTA.is_on(date(2099, 1, 6)))
+        self.assertTrue(ROTA.is_on(date(2099, 1, 10)))   # next block
+        self.assertTrue(ROTA.is_on(date(2098, 12, 25)))   # works backwards too
 
     def test_at_work_only_inside_hours(self):
-        self.assertFalse(ROTA.at_work(datetime(2026, 12, 4, 7, 59)))
-        self.assertTrue(ROTA.at_work(datetime(2026, 12, 4, 8, 0)))
-        self.assertFalse(ROTA.at_work(datetime(2026, 12, 4, 20, 0)))
+        self.assertFalse(ROTA.at_work(datetime(2099, 1, 2, 7, 59)))
+        self.assertTrue(ROTA.at_work(datetime(2099, 1, 2, 8, 0)))
+        self.assertFalse(ROTA.at_work(datetime(2099, 1, 2, 20, 0)))
 
     def test_overnight_shift(self):
-        r = schedule.Rota(date(2026, 12, 4), start=time(19), end=time(7))
-        self.assertTrue(r.at_work(datetime(2026, 12, 8, 6, 0)))  # Mon night shift, Tue morning
-        self.assertFalse(r.at_work(datetime(2026, 12, 8, 19, 30)))
+        r = schedule.Rota(date(2099, 1, 2), start=time(19), end=time(7))
+        self.assertTrue(r.at_work(datetime(2099, 1, 6, 6, 0)))  # Mon night shift, Tue morning
+        self.assertFalse(r.at_work(datetime(2099, 1, 6, 19, 30)))
 
     def test_describe(self):
-        self.assertEqual(ROTA.describe(datetime(2026, 12, 1, 10)),
+        self.assertEqual(ROTA.describe(datetime(2098, 12, 30, 10)),
                          "Day off. Next shift Friday at 08:00.")
-        self.assertEqual(ROTA.describe(datetime(2026, 12, 3, 10)),
+        self.assertEqual(ROTA.describe(datetime(2099, 1, 1, 10)),
                          "Day off. Next shift tomorrow at 08:00.")
-        self.assertIn("last shift of the block", ROTA.describe(datetime(2026, 12, 7, 7)))
+        self.assertIn("last shift of the block", ROTA.describe(datetime(2099, 1, 5, 7)))
 
     def test_quiet_window_wraps_midnight(self):
-        self.assertTrue(schedule.in_window(datetime(2026, 12, 1, 23, 30), *NIGHT))
-        self.assertTrue(schedule.in_window(datetime(2026, 12, 2, 6, 59), *NIGHT))
-        self.assertFalse(schedule.in_window(datetime(2026, 12, 2, 7, 0), *NIGHT))
+        self.assertTrue(schedule.in_window(datetime(2098, 12, 30, 23, 30), *NIGHT))
+        self.assertTrue(schedule.in_window(datetime(2098, 12, 31, 6, 59), *NIGHT))
+        self.assertFalse(schedule.in_window(datetime(2098, 12, 31, 7, 0), *NIGHT))
 
     def test_next_change(self):
         n = schedule.next_change
-        self.assertEqual(n(datetime(2026, 12, 1, 21), ROTA, NIGHT), datetime(2026, 12, 1, 23))
-        self.assertEqual(n(datetime(2026, 12, 4, 7, 30), ROTA, NIGHT), datetime(2026, 12, 4, 8))
-        self.assertEqual(n(datetime(2026, 12, 4, 9), ROTA, NIGHT), datetime(2026, 12, 4, 15))
+        self.assertEqual(n(datetime(2098, 12, 30, 21), ROTA, NIGHT), datetime(2098, 12, 30, 23))
+        self.assertEqual(n(datetime(2099, 1, 2, 7, 30), ROTA, NIGHT), datetime(2099, 1, 2, 8))
+        self.assertEqual(n(datetime(2099, 1, 2, 9), ROTA, NIGHT), datetime(2099, 1, 2, 15))
 
 
 class FakeApi:
@@ -99,37 +99,37 @@ class FakeApi:
 class Routine(unittest.TestCase):
     def setUp(self):
         self.api = FakeApi()
-        self.pl = routine.Plugin(self.api, {"shift_anchor": "2026-12-04"})
+        self.pl = routine.Plugin(self.api, {"shift_anchor": "2099-01-02"})
 
     def test_quiet_on_shift_and_at_night(self):
-        self.pl.apply(datetime(2026, 12, 4, 10))
+        self.pl.apply(datetime(2099, 1, 2, 10))
         self.assertEqual(self.api.quiets, {"shift": True, "night": False})
-        self.pl.apply(datetime(2026, 12, 4, 23, 30))
+        self.pl.apply(datetime(2099, 1, 2, 23, 30))
         self.assertEqual(self.api.quiets, {"shift": False, "night": True})
         # next change is 07:00, 7.5 h away, but the timer re-checks within 6 h
         self.assertAlmostEqual(self.api.timers[-1].seconds, 6 * 3600 + 1)
 
     def test_brief_times(self):
-        self.assertEqual(self.pl.brief_time(date(2026, 12, 4)), datetime(2026, 12, 4, 7))
-        self.assertEqual(self.pl.brief_time(date(2026, 12, 1)), datetime(2026, 12, 1, 9))
+        self.assertEqual(self.pl.brief_time(date(2099, 1, 2)), datetime(2099, 1, 2, 7))
+        self.assertEqual(self.pl.brief_time(date(2098, 12, 30)), datetime(2098, 12, 30, 9))
 
     def test_late_start_briefs_soon_but_not_after_noon(self):
-        due = self.pl.schedule_brief(datetime(2026, 12, 1, 10, 30))
-        self.assertEqual(due, datetime(2026, 12, 1, 10, 30, 4))
-        due = self.pl.schedule_brief(datetime(2026, 12, 1, 13))
-        self.assertEqual(due, datetime(2026, 12, 2, 9))
+        due = self.pl.schedule_brief(datetime(2098, 12, 30, 10, 30))
+        self.assertEqual(due, datetime(2098, 12, 30, 10, 30, 4))
+        due = self.pl.schedule_brief(datetime(2098, 12, 30, 13))
+        self.assertEqual(due, datetime(2098, 12, 31, 9))
 
     def test_already_briefed_waits_for_tomorrow(self):
-        self.pl.st["last_brief"] = "2026-12-03"
-        self.assertEqual(self.pl.schedule_brief(datetime(2026, 12, 3, 9, 30)),
-                         datetime(2026, 12, 4, 7))
+        self.pl.st["last_brief"] = "2099-01-01"
+        self.assertEqual(self.pl.schedule_brief(datetime(2099, 1, 1, 9, 30)),
+                         datetime(2099, 1, 2, 7))
 
     def test_compose(self):
-        t = routine.compose(datetime(2026, 12, 4, 7), ROTA, {
-            "events": [(datetime(2026, 12, 4, 9, 30), "Dentist")], "unread": 0,
+        t = routine.compose(datetime(2099, 1, 2, 7), ROTA, {
+            "events": [(datetime(2099, 1, 2, 9, 30), "Dentist")], "unread": 0,
             "prices": "BTC $1"})
         self.assertEqual(t.splitlines(), [
-            "Good morning. Friday 4 December.",
+            "Good morning. Friday 2 January.",
             "On shift today, 08:00 to 20:00 (shift 1 of 4).",
             "Today: 09:30 Dentist.", "Inbox clear.", "BTC $1"])
 
